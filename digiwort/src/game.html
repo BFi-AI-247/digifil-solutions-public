@@ -39,6 +39,8 @@ header h1 span{color:var(--ok)}
 .tile{display:grid;place-items:center;border:2px solid var(--line);border-radius:6px;
   font:900 clamp(1.1rem,calc(36vw / var(--L)),2rem)/1 var(--tile);text-transform:uppercase;user-select:none;background:transparent}
 .tile.filled{border-color:var(--muted);animation:pop .1s}
+.row.now .tile{cursor:pointer}
+.tile.sel{border-color:var(--fg);box-shadow:0 0 0 2px var(--fg)}
 .tile.ok,.tile.near,.tile.off{border-color:transparent;color:var(--onfill)}
 .tile.ok{background:var(--ok)} .tile.near{background:var(--near)} .tile.off{background:var(--off)}
 .tile.flip{animation:flip .5s ease both}
@@ -314,7 +316,11 @@ const blankStats=()=>({played:0,won:0,streak:0,best:0,dist:[0,0,0,0,0,0],last:nu
 let settings=load("settings",{hard:false,contrast:false,light:false});
 let mode=load("mode","daily"), len=load("len",5);
 if(len!==5&&len!==6) len=5;
-let game, busy=false, cur="";
+let game, busy=false, cur=[], pos=0, picked=false;
+/* Eingabe (#26): cur = Felder der aktuellen Zeile ("" = leer), pos = Feld für den nächsten Buchstaben;
+   picked = ein Feld wurde angetippt (dann ist es markiert). Ohne Antippen geht alles wie bisher von links nach rechts. */
+function clearCur(){ cur=Array(game?game.len:5).fill(""); pos=0; picked=false; }
+function nextFree(from){ for(let i=from;i<game.len;i++) if(!cur[i]) return i; for(let i=0;i<from&&i<game.len;i++) if(!cur[i]) return i; return game.len; }
 const gkey=(m,l)=>m+l;
 
 function newGame(m,l){
@@ -354,6 +360,13 @@ function buildKb(){
     kbEl.appendChild(row); });
 }
 function tiles(r){ return boardEl.children[r].children; }
+/* Feld in der aktuellen Zeile antippen → dort geht der nächste Buchstabe hin (#26) */
+boardEl.addEventListener("click",e=>{
+  const t=e.target.closest(".tile"); if(!t||busy||anyOpen()||!game||game.status!=="play") return;
+  const row=t.parentElement, r=[...boardEl.children].indexOf(row);
+  if(r!==game.guesses.length) return;
+  pos=[...row.children].indexOf(t); picked=true; drawCurrent();
+});
 function render(){
   buildBoard();
   game.guesses.forEach((w,r)=>{ const res=score(w,game.sol); [...w].forEach((L,i)=>{ const t=tiles(r)[i]; t.textContent=L; t.classList.add(res[i]); }); });
@@ -363,8 +376,10 @@ function render(){
 }
 function drawCurrent(){
   if(game.status!=="play") return;
-  const r=game.guesses.length, L=[...cur];
-  [...tiles(r)].forEach((t,i)=>{ t.textContent=L[i]||""; t.classList.toggle("filled",!!L[i]); });
+  const r=game.guesses.length;
+  if(cur.length!==game.len) clearCur();
+  [...boardEl.children].forEach((row,j)=>row.classList.toggle("now",j===r));
+  [...tiles(r)].forEach((t,i)=>{ t.textContent=cur[i]||""; t.classList.toggle("filled",!!cur[i]); t.classList.toggle("sel",picked&&i===pos); });
 }
 function paintKeys(){
   const rank={off:1,near:2,ok:3}, best={};
@@ -386,17 +401,21 @@ function shake(){ const row=boardEl.children[game.guesses.length]; row.classList
 function press(k){
   if(busy || anyOpen()) return;
   if(game.status!=="play"){ if(k==="ENTER") openStats(); return; }
-  if(k==="BACK"){ cur=[...cur].slice(0,-1).join(""); drawCurrent(); return; }
+  if(k==="BACK"){
+    if(pos<game.len && cur[pos]) cur[pos]="";
+    else if(pos>0){ pos--; cur[pos]=""; }
+    drawCurrent(); return; }
+  if(k==="LEFT"||k==="RIGHT"){ pos=Math.max(0,Math.min(game.len-1,pos+(k==="LEFT"?-1:1))); picked=true; drawCurrent(); return; }
   if(k==="ENTER"){ submit(); return; }
-  if([...cur].length<game.len){ cur+=k; drawCurrent(); }
+  if(pos<game.len){ cur[pos]=k; pos=nextFree(pos+1); if(pos>=game.len) picked=false; drawCurrent(); }
 }
 function submit(){
-  const w=cur;
-  if([...w].length<game.len){ shake(); toast("Zu wenige Buchstaben"); return; }
+  const w=cur.join("");
+  if(cur.some(x=>!x)){ shake(); toast("Zu wenige Buchstaben"); return; }
   if(!VALID[game.len].has(w)){ shake(); toast("Kein gültiges Wort"); return; }
   if(game.hard){ const prev=game.guesses.map(x=>({w:x,r:score(x,game.sol)})); const msg=hardCheck(w,prev); if(msg){ shake(); toast(msg); return; } }
   const r=game.guesses.length, res=score(w,game.sol);
-  game.guesses.push(w); cur="";
+  game.guesses.push(w); clearCur(); boardEl.children[r].classList.remove("now"); [...tiles(r)].forEach(t=>t.classList.remove("sel"));
   if(w===game.sol) game.status="won"; else if(game.guesses.length===6) game.status="lost";
   saveGame();
   busy=true;
@@ -485,7 +504,7 @@ $("bShare").addEventListener("click",async()=>{
   if(navigator.share && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)){ try{ await navigator.share({text}); return; }catch(e){ if(e&&e.name==="AbortError") return; } }
   copyText(text,"Ergebnis kopiert");
 });
-$("bNew").addEventListener("click",()=>{ closeAll(); game=newGame("endless",game.len); save("endlessNo"+game.len,game.no); saveGame(); cur=""; render(); });
+$("bNew").addEventListener("click",()=>{ closeAll(); game=newGame("endless",game.len); save("endlessNo"+game.len,game.no); saveGame(); clearCur(); render(); });
 
 /* ---------- Übertragung per Code ---------- */
 const b64e=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
@@ -539,7 +558,7 @@ $("oContrast").addEventListener("change",e=>{ settings.contrast=e.target.checked
 $("oLight").addEventListener("change",e=>{ settings.light=e.target.checked; save("settings",settings); applyLook(); });
 
 /* ---------- Modus & Länge ---------- */
-function switchTo(m,l){ mode=m; len=l; save("mode",m); save("len",l); game=loadGame(m,l); cur=""; render(); if(game.status!=="play" && m==="endless") setTimeout(openStats,300); }
+function switchTo(m,l){ mode=m; len=l; save("mode",m); save("len",l); game=loadGame(m,l); clearCur(); render(); if(game.status!=="play" && m==="endless") setTimeout(openStats,300); }
 $("mDaily").addEventListener("click",()=>{ if(!busy&&game.mode!=="daily") switchTo("daily",len); });
 $("mEndless").addEventListener("click",()=>{ if(!busy&&game.mode!=="endless") switchTo("endless",len); });
 $("l5").addEventListener("click",()=>{ if(!busy&&game.len!==5) switchTo(mode,5); });
@@ -556,6 +575,7 @@ document.addEventListener("keydown",e=>{
   if(anyOpen()) return;
   if(e.key==="Enter"){ e.preventDefault(); press("ENTER"); return; }
   if(e.key==="Backspace"){ e.preventDefault(); press("BACK"); return; }
+  if(e.key==="ArrowLeft"||e.key==="ArrowRight"){ e.preventDefault(); press(e.key==="ArrowLeft"?"LEFT":"RIGHT"); return; }
   if(e.key==="ß"){ press("S"); press("S"); return; }
   if(/^[a-zäöü]$/i.test(e.key)){ press(e.key.toUpperCase()); }
 });
