@@ -92,6 +92,25 @@ def main(datei: str, bilder: str | None) -> int:
         pg.wait_for_timeout(200)
         pruefe(pg.evaluate("game.guesses.length") == 1, "Spielstand bleibt beim Wechseln erhalten")
 
+        print("Feld antippen (#26)")
+        def taste(k):
+            pg.evaluate("k=>document.dispatchEvent(new KeyboardEvent('keydown',{key:k}))", k)
+        zeile = pg.locator(".board .row").nth(1)
+        zeile.locator(".tile").nth(2).click()
+        pruefe("sel" in (zeile.locator(".tile").nth(2).get_attribute("class") or ""), "angetipptes Feld ist markiert")
+        taste("a")
+        pruefe(pg.evaluate("cur.join('|')") == "||A||", "Buchstabe landet im angetippten Feld")
+        taste("Enter"); pg.wait_for_timeout(150)
+        pruefe(pg.evaluate("game.guesses.length") == 1 and "Zu wenige" in pg.inner_text("#toasts"), "mit Lücke wird nicht abgeschickt")
+        zeile.locator(".tile").nth(0).click()
+        for ch in "bcde":
+            taste(ch)
+        pruefe(pg.evaluate("cur.join('')") == "BCADE" and zeile.locator(".tile.sel").count() == 0,
+               "danach geht es mit dem nächsten freien Feld weiter (BCADE), Markierung weg")
+        taste("Backspace"); taste("ArrowLeft"); taste("Backspace")
+        pruefe(pg.evaluate("cur.join('|')") == "B|C|A||", "Löschen und Pfeiltasten")
+        pg.evaluate("clearCur(); drawCurrent()")
+
         print("Teilen")
         t = pg.evaluate("shareText()")
         adresse = os.environ.get("DW_ADRESSE", "").strip()
