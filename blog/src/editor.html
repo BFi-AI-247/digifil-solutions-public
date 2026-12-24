@@ -150,6 +150,9 @@ textarea.kurz { min-height:120px; }
       (lokal && lokal.text !== b.text ? '<div class="kasten"><b>Ungespeicherter Stand gefunden</b> vom ' + new Date(lokal.zeit).toLocaleString('de-DE')
         + '. <button id="wiederher">Wiederherstellen</button> <button class="leise" id="verwerfen">Verwerfen</button></div>' : '')
       + (b.import ? '<p class="hinweis">Übernommen aus ' + esc(b.herkunft.quelle || 'Import') + '. Deine Änderungen speichere ich als eigene Fassung – der Import bleibt unangetastet.</p>' : '')
+      + (b.herkunft && b.herkunft.freigabe ? '<p class="hinweis" id="freigabe-hinweis">Im Chat freigegeben: „' + esc(String(b.herkunft.freigabe.wort || '').replace(/^[„“"»«\s]+|[„“"»«\s]+$/g, '')) + '“ · '
+        + esc(String(b.herkunft.freigabe.zeit || '').slice(0, 16).replace('T', ' ')) + ' Uhr. '
+        + (b.freigabe_gilt === false ? 'Der Text wurde danach geändert – für diese Fassung gilt die Freigabe nicht mehr.' : 'Die Freigabe gilt für genau diesen Titel und Text.') + '</p>' : '')
       + '<div class="kopf-felder"><label class="f" for="titel">Titel</label><input type="text" id="titel" value="' + esc(b.titel) + '" maxlength="200">'
       + '<div class="drei"><div><label class="f" for="serie">Serie</label><select id="serie">' + serienOpt + '</select></div>'
       + '<div><label class="f" for="datum">Datum</label><input type="date" id="datum" value="' + (b.datum ? lokalZeit(b.datum) : lokalZeit()).slice(0, 10) + '"></div>'

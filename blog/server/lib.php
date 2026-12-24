@@ -75,9 +75,10 @@ function lies_json(string $f): ?array {
     $d = json_decode((string)file_get_contents($f), true);
     return is_array($d) ? $d : null;
 }
-/** Alle Beiträge (auch Entwürfe), id => Beitrag. Editor-Fassungen ersetzen den Startbestand. */
-function alle_beitraege(): array {
+/** Alle Beiträge (auch Entwürfe), id => Beitrag. Editor-Fassungen ersetzen den Startbestand. $neu: nach dem Speichern neu einlesen. */
+function alle_beitraege(bool $neu = false): array {
     static $alle = null;
+    if ($neu) $alle = null;
     if ($alle !== null) return $alle;
     $alle = [];
     foreach (['startbestand', 'daten'] as $ordner) {
@@ -87,6 +88,11 @@ function alle_beitraege(): array {
             $b['quelle_ordner'] = $ordner;
             $alle[$b['id']] = normal($b);
         }
+    }
+    // Entwürfe aus dem Repo (#64), deren Serie es beim Bau nicht gab: Serie zuordnen, sobald sie im Editor angelegt ist
+    foreach ($alle as $id => $b) {
+        $v = is_array($b['herkunft']) ? (string)($b['herkunft']['serie_vorschlag'] ?? '') : '';
+        if ($b['quelle_ordner'] === 'startbestand' && !$b['serie'] && $v !== '' && isset(alle_serien()[$v])) $alle[$id]['serie'] = $v;
     }
     return $alle;
 }
@@ -98,8 +104,9 @@ function normal(array $b): array {
     if (!is_array($b['stichwoerter'])) $b['stichwoerter'] = [];
     return $b;
 }
-function alle_serien(): array {
+function alle_serien(bool $neu = false): array {
     static $s = null;
+    if ($neu) $s = null;
     if ($s !== null) return $s;
     $s = [];
     foreach (['startbestand', 'daten'] as $ordner) {
@@ -111,6 +118,12 @@ function alle_serien(): array {
         }
     }
     return $s;
+}
+/** Freigabe aus dem Chat (#64): gilt nur, solange Titel und Text genau dem freigegebenen Wortlaut entsprechen (wie tools/entwurf.py pruefsumme()). */
+function freigabe_gilt(array $b): ?bool {
+    $f = is_array($b['herkunft']) ? ($b['herkunft']['freigabe'] ?? null) : null;
+    if (!is_array($f) || empty($f['pruefsumme'])) return null;
+    return hash_equals((string)$f['pruefsumme'], 'sha256:' . hash('sha256', $b['titel'] . "\n\n" . $b['text']));
 }
 function de_stand(array $b): string { return substr(sha1($b['titel'] . "\n" . $b['text']), 0, 12); }
 function en_sichtbar(array $b): bool { return !empty($b['en']['geprueft']) && trim((string)$b['en']['titel']) !== '' && trim((string)$b['en']['text']) !== ''; }
@@ -218,6 +231,81 @@ function md(string $text): string {
     }
     $schliesse();
     return implode("\n", $out);
+}
+
+// ---------- Wissens-Export (#81): zwei Markdown-Dateien für einen KI-Chat ----------
+// Nach jeder Änderung im Editor (speichern, status, serie) und beim Öffnen des Editors (liste) schreibt das Blog
+//   blog-uebersicht.md – alle Beiträge mit status veroeffentlicht (Startbestand + Editor-Daten, Editor-Fassung geht vor), neueste oben
+//   blog-volltext.md   – dieselben Beiträge mit deutschem Text (kein Englisch, keine Kommentare)
+// Beiträge mit Datum in der Zukunft stehen mit vollem Datum drin (der Leser der Datei filtert); Entwürfe und Gelöschte nie.
+// Ziel: Einstellung wissen_export (Ordner relativ zum privaten Ordner, z. B. "../anderer-ordner/blog"); fehlt sie, passiert nichts.
+// In der Vorschau immer und nur in den eigenen privaten Ordner (<privat>/wissen-export/) – nie in das Ziel der Live-Seite.
+// Geschrieben wird atomar (temporäre Datei, dann umbenennen) und nur, wenn sich außer der Zeile „Stand:“ etwas geändert hat.
+function wissen_ziel(): ?string {
+    if (ist_vorschau()) return privat() . '/wissen-export';
+    $z = trim((string)(ein('wissen_export') ?? ''));
+    if ($z === '' || str_starts_with($z, '/') || !preg_match('#^[A-Za-z0-9_./-]{1,200}$#', $z)) return null;
+    return privat() . '/' . rtrim($z, '/');
+}
+/** Volle Adresse für Links in den Dateien: beitrag:<id> → <adresse><id>/, eigene Bilder → <adresse><pfad> (als Link, nicht als Bild). */
+function wissen_text(string $text): string {
+    $a = adresse();
+    $text = preg_replace_callback('/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/u', function ($m) use ($a) {
+        $src = preg_match('#^(https?:)?//#i', $m[2]) ? $m[2] : $a . ltrim($m[2], '/');
+        return '[Bild' . ($m[1] !== '' ? ': ' . $m[1] : '') . '](' . $src . ')';
+    }, $text) ?? $text;
+    return preg_replace_callback('/\]\(beitrag:([a-z0-9_-]{1,90})\)/u', fn($m) => '](' . $a . $m[1] . '/)', $text) ?? $text;
+}
+/** Inhalt der beiden Dateien: ['blog-uebersicht.md' => …, 'blog-volltext.md' => …, 'anzahl' => n] */
+function wissen_inhalt(): array {
+    $l = array_filter(alle_beitraege(), fn($b) => $b['status'] === 'veroeffentlicht');
+    uasort($l, fn($x, $y) => strcmp($y['datum'], $x['datum']));
+    // Teil-Nummern wie serien_teile(), aber über alle exportierten Beiträge (auch mit Datum in der Zukunft)
+    $platz = [];
+    $je = [];
+    foreach ($l as $b) if ($b['serie']) $je[$b['serie']][] = $b;
+    foreach ($je as $sid => $teile) {
+        usort($teile, fn($x, $y) => [is_int($x['reihe']) ? $x['reihe'] : PHP_INT_MAX, $x['datum']] <=> [is_int($y['reihe']) ? $y['reihe'] : PHP_INT_MAX, $y['datum']]);
+        foreach ($teile as $i => $b) $platz[$b['id']] = [$i + 1, count($teile)];
+    }
+    $name = (string)ein('name');
+    $stand = 'Stand: ' . date('c') . ' · Beiträge: ' . count($l);
+    $u = ['# Blog „' . $name . '“ – Beiträge', $stand, ''];
+    $v = ['# Blog „' . $name . '“ – Beiträge im Volltext', $stand, ''];
+    foreach ($l as $b) {
+        $k = ['### ' . $b['datum'] . ' · ' . str_replace("\n", ' ', $b['titel'])];
+        if ($b['serie'] && isset($platz[$b['id']])) $k[] = 'Serie: ' . serien_titel($b['serie']) . ' · Teil ' . $platz[$b['id']][0] . ' von ' . $platz[$b['id']][1];
+        if ($b['stichwoerter']) $k[] = 'Stichwörter: ' . implode(', ', array_map('strval', $b['stichwoerter']));
+        $hk = is_array($b['herkunft']) ? $b['herkunft'] : [];
+        if (!empty($hk['url'])) $k[] = 'Ursprünglich: ' . (((array)ein('quellen_namen'))[$hk['quelle'] ?? ''] ?? (parse_url((string)$hk['url'], PHP_URL_HOST) ?: (string)($hk['quelle'] ?? '')));
+        $k[] = 'Link: ' . adresse() . $b['id'] . '/';
+        array_push($u, ...$k); $u[] = '';
+        array_push($v, ...$k); $v[] = ''; $v[] = trim(wissen_text(str_replace("\r\n", "\n", (string)$b['text']))); $v[] = '';
+    }
+    return ['blog-uebersicht.md' => implode("\n", $u), 'blog-volltext.md' => implode("\n", $v), 'anzahl' => count($l)];
+}
+/** Schreibt beide Dateien, wenn ein Ziel eingestellt ist. → null (kein Ziel) oder ['anzahl', 'geschrieben' (Dateinamen), 'fehler'] */
+function wissen_export(): ?array {
+    $ziel = wissen_ziel();
+    if ($ziel === null) return null;
+    $r = ['anzahl' => 0, 'geschrieben' => [], 'fehler' => ''];
+    try {
+        alle_beitraege(true); alle_serien(true);
+        $d = wissen_inhalt();
+        $r['anzahl'] = $d['anzahl'];
+        if (!is_dir($ziel) && !@mkdir($ziel, 0755, true) && !is_dir($ziel)) { $r['fehler'] = 'Ordner fehlt'; return $r; }
+        $ohne_stand = fn(string $t) => preg_replace('/^Stand: .*$/mu', '', $t, 1);
+        foreach (['blog-uebersicht.md', 'blog-volltext.md'] as $f) {
+            $alt = is_file("$ziel/$f") ? (string)file_get_contents("$ziel/$f") : null;
+            if ($alt !== null && $ohne_stand($alt) === $ohne_stand($d[$f])) continue;
+            $tmp = "$ziel/.$f.tmp" . bin2hex(random_bytes(3));
+            if (file_put_contents($tmp, $d[$f]) === false || !rename($tmp, "$ziel/$f")) { @unlink($tmp); $r['fehler'] = "$f nicht geschrieben"; continue; }
+            $r['geschrieben'][] = $f;
+        }
+    } catch (Throwable $e) {
+        $r['fehler'] = 'Export fehlgeschlagen';
+    }
+    return $r;
 }
 
 // ---------- Ausgabe-Helfer ----------

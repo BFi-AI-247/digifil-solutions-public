@@ -1,7 +1,7 @@
 <?php
 // Digiwort – Besuchszähler. Zählt nur Anzahlen pro Tag (Europe/Berlin), keine IP, kein Cookie, nichts Persönliches.
 // POST = ein Besuch (das Spiel schickt höchstens einen pro Tag und Gerät), GET = nur lesen.
-// Antwort: {"heute":n,"woche":n,"total":n}  ·  Daten: <privat>/digiwort/zaehler.json
+// Antwort: {"heute":n,"woche":n,"total":n}; mit ?verlauf=1 zusätzlich "heuteTag" und "tage" (Besuche je Tag seit Beginn)  ·  Daten: <privat>/digiwort/zaehler.json
 declare(strict_types=1);
 date_default_timezone_set('Europe/Berlin');
 header('Content-Type: application/json; charset=utf-8');
@@ -27,12 +27,13 @@ $heute = date('Y-m-d');
 if ($zaehlen) {
     $d['total'] = (int)($d['total'] ?? 0) + 1;
     $d['tage'][$heute] = (int)($d['tage'][$heute] ?? 0) + 1;
-    krsort($d['tage']);
-    $d['tage'] = array_slice($d['tage'], 0, 400, true); // gut ein Jahr Tageswerte reicht
+    krsort($d['tage']); // alle Tage bleiben erhalten (rund 6 KB pro Jahr)
     ftruncate($fh, 0); rewind($fh); fwrite($fh, json_encode($d)); fflush($fh);
 }
 flock($fh, LOCK_UN); fclose($fh);
 
 $woche = 0;
 for ($i = 0; $i < 7; $i++) $woche += (int)($d['tage'][date('Y-m-d', strtotime("-$i day"))] ?? 0);
-echo json_encode(['heute' => (int)($d['tage'][$heute] ?? 0), 'woche' => $woche, 'total' => (int)($d['total'] ?? 0)]);
+$aus = ['heute' => (int)($d['tage'][$heute] ?? 0), 'woche' => $woche, 'total' => (int)($d['total'] ?? 0)];
+if (isset($_GET['verlauf'])) { $aus['heuteTag'] = $heute; $aus['tage'] = (object)array_map('intval', $d['tage'] ?? []); }
+echo json_encode($aus);

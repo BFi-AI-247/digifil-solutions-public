@@ -1,6 +1,8 @@
 <?php
 // Blog – Schnittstelle für den Editor (nur mit persönlichem Schlüssel im Header X-Blog-Schluessel).
-// Aktionen (?a=…): liste, hole, speichern, status, serie, uebersetzen, bild, vorschau
+// Aktionen (?a=…): liste, hole, speichern, status, serie, uebersetzen, bild, vorschau, export
+// Wissens-Export (#81): nach speichern, status und serie und beim Öffnen des Editors (liste) schreibt wissen_export() (server/lib.php)
+// die Dateien blog-uebersicht.md und blog-volltext.md neu, wenn ein Ziel eingestellt ist (Einstellung wissen_export; Vorschau: eigener Ordner).
 // Gespeichert wird in <privat>/daten/ (Beiträge je Datei, serien.json). Der Startbestand wird nie verändert:
 // wer einen importierten Beitrag bearbeitet, legt eine eigene Fassung gleicher id in daten/ an.
 // Übersetzen: Mistral (Schlüssel in zugang.php). Englisch ist erst sichtbar, wenn im Editor „geprüft“ gesetzt ist.
@@ -77,6 +79,7 @@ $a = (string)($_GET['a'] ?? '');
 $in = $a === 'bild' ? [] : eingabe();
 
 if ($a === 'liste') {
+    wissen_export(); // schreibt nur, wenn sich etwas geändert hat – so kommt auch ein neuer Upload (Startbestand) in die Dateien
     $l = array_map('kurz_info', array_values(array_filter(alle_beitraege(), fn($b) => $b['status'] !== 'geloescht')));
     usort($l, fn($x, $y) => strcmp($y['datum'], $x['datum']));
     json_antwort(200, ['ich' => $ICH, 'beitraege' => $l, 'serien' => array_values(alle_serien()), 'vorschau' => ist_vorschau(), 'name' => ein('name'),
@@ -88,6 +91,7 @@ if ($a === 'hole') {
     if (!$b) json_antwort(404, ['fehler' => 'Diesen Beitrag gibt es nicht.']);
     $b['en_veraltet'] = $b['en']['stand'] !== '' && $b['en']['stand'] !== de_stand($b);
     $b['import'] = ($b['quelle_ordner'] ?? '') === 'startbestand';
+    $b['freigabe_gilt'] = freigabe_gilt($b);
     unset($b['quelle_ordner']);
     json_antwort(200, ['beitrag' => $b]);
 }
@@ -130,6 +134,7 @@ if ($a === 'speichern') {
     speichere_beitrag($b);
     flock($s, LOCK_UN);
     protokoll($neu ? 'neu' : 'gespeichert', $b['id']);
+    wissen_export();
     $b['en_veraltet'] = $b['en']['stand'] !== '' && $b['en']['stand'] !== de_stand($b);
     unset($b['quelle_ordner']);
     json_antwort(200, ['beitrag' => $b, 'uebersetzen_noetig' => $b['en']['stand'] !== de_stand($b)]);
@@ -146,6 +151,7 @@ if ($a === 'status') {
     speichere_beitrag($b);
     flock($s, LOCK_UN);
     protokoll($neu, $b['id']);
+    wissen_export();
     json_antwort(200, ['ok' => true, 'status' => $neu, 'adresse' => basis() . $b['id'] . '/']);
 }
 
@@ -169,6 +175,7 @@ if ($a === 'serie') {
     speichere_serien($serien);
     flock($s, LOCK_UN);
     protokoll('serie', $id);
+    wissen_export();
     json_antwort(200, ['serie' => $x, 'serien' => array_values($serien)]);
 }
 
@@ -211,6 +218,12 @@ if ($a === 'bild') {
     protokoll('bild', $name);
     $alt = text($_POST['alt'] ?? '', 120);
     json_antwort(200, ['pfad' => 'bilder/' . $name, 'markdown' => '![' . str_replace(['[', ']'], '', $alt) . '](bilder/' . $name . ')']);
+}
+
+if ($a === 'export') { // Einmal-Anstoß von Hand (Wissens-Export, #81)
+    $w = wissen_export();
+    if ($w === null) json_antwort(200, ['ok' => false, 'hinweis' => 'Kein Ziel eingestellt (Einstellung wissen_export) – es wird nichts geschrieben.']);
+    json_antwort($w['fehler'] === '' ? 200 : 500, ['ok' => $w['fehler'] === '', 'beitraege' => $w['anzahl'], 'geschrieben' => $w['geschrieben'], 'fehler' => $w['fehler'], 'vorschau' => ist_vorschau()]);
 }
 
 json_antwort(400, ['fehler' => 'Unbekannte Aktion.']);

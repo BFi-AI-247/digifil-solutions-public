@@ -39,6 +39,8 @@ header h1 span{color:var(--ok)}
 .tile{display:grid;place-items:center;border:2px solid var(--line);border-radius:6px;
   font:900 clamp(1.1rem,calc(36vw / var(--L)),2rem)/1 var(--tile);text-transform:uppercase;user-select:none;background:transparent}
 .tile.filled{border-color:var(--muted);animation:pop .1s}
+.row.now .tile{cursor:pointer}
+.tile.sel{border-color:var(--fg);box-shadow:0 0 0 2px var(--fg)}
 .tile.ok,.tile.near,.tile.off{border-color:transparent;color:var(--onfill)}
 .tile.ok{background:var(--ok)} .tile.near{background:var(--near)} .tile.off{background:var(--off)}
 .tile.flip{animation:flip .5s ease both}
@@ -94,6 +96,7 @@ header h1 span{color:var(--ok)}
 .btn.sm{padding:9px 14px;font-size:.9rem}
 .sol{margin:0 0 12px;font-size:.95rem}
 .sol b{letter-spacing:.12em}
+.yday b{letter-spacing:.12em}
 .xfer{border-top:1px solid var(--line);margin-top:22px}
 .xfer p{color:var(--muted);font-size:.88rem;margin:0 0 10px}
 .xrow{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
@@ -122,6 +125,24 @@ textarea.fb{width:100%;min-height:120px;resize:vertical;border:1px solid var(--l
 .visits b{color:var(--fg);font-weight:600}
 .visits a{color:var(--muted);text-decoration:underline;text-underline-offset:2px}
 .visits a:hover{color:var(--fg)}
+.visits button{border:0;background:transparent;color:inherit;font:inherit;padding:6px 2px;margin:-6px -2px;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.visits button:hover{color:var(--fg)}
+.vread{margin:14px 0 6px;min-height:1.5em;font-size:.95rem}
+.vread b{font-weight:800}
+.vplot{display:block;width:100%;touch-action:pan-y;cursor:pointer}
+.vplot text{fill:var(--muted);font:11px var(--ui);font-variant-numeric:tabular-nums}
+.vplot .gl{stroke:var(--line);stroke-width:1}
+.vplot .s{fill:var(--ok)} .vplot .s.lauf{opacity:.5} .vplot .s.an{fill:var(--fg);opacity:1}
+.vtab{margin-top:12px;font-size:.88rem} .vtab summary{cursor:pointer;color:var(--muted);padding:6px 0}
+.vtab{font-variant-numeric:tabular-nums}
+.vtab details summary{display:flex;align-items:center;gap:8px;list-style:none;color:var(--fg);padding:10px 0;border-bottom:1px solid var(--line)}
+.vtab details summary::-webkit-details-marker{display:none}
+.vtab details summary::before{content:"";width:7px;height:7px;margin:0 3px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);flex:none}
+.vtab details[open]>summary::before{transform:rotate(45deg)}
+.vtab details summary span{flex:1}
+.vtab .vjahr>summary{font-weight:800} .vtab .vmon{margin-left:16px}
+.vtab ul{list-style:none;margin:0 0 0 21px;padding:0}
+.vtab li{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);color:var(--muted);font-size:.88rem} .vtab li b{color:var(--fg);font-weight:400}
 .ueber a{color:var(--fg)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;animation-delay:0ms!important;transition:none!important}}
 @media (max-height:640px){.k{height:46px}.seg button{padding:5px 11px}}
@@ -202,6 +223,7 @@ textarea.fb{width:100%;min-height:120px;resize:vertical;border:1px solid var(--l
     <button class="btn alt" id="bNew" hidden>Neues Wort</button>
     <button class="btn" id="bShare"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v12M7 8l5-5 5 5M5 14v5h14v-5"/></svg>Ergebnis teilen</button>
   </div>
+  <p class="fine yday" id="yday" hidden></p>
   <div class="xfer">
     <h3>Auf ein anderes Gerät übertragen</h3>
     <p>Erstelle hier einen Code und gib ihn auf dem neuen Gerät unter „Code eingeben“ ein. Dann sind Statistik, Spielstand und Einstellungen dort.</p>
@@ -220,6 +242,22 @@ textarea.fb{width:100%;min-height:120px;resize:vertical;border:1px solid var(--l
       <div class="xrow" style="margin-top:8px"><button class="btn sm" id="bImport">Übernehmen</button></div>
       <p class="msg" id="importMsg"></p>
     </div>
+  </div>
+</div></div>
+
+<div class="ov" id="dBes" hidden><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="hBes">
+  <button class="ib x" data-close aria-label="Schließen">✕</button>
+  <h2 id="hBes">Besuche</h2>
+  <p class="msg" id="besMsg"></p>
+  <div id="besBox" hidden>
+    <div class="tabs" id="besTabs" role="group" aria-label="Zeitraum wählen">
+      <button data-z="alles" aria-pressed="true">Seit Beginn</button><button data-z="30" aria-pressed="false">Letzte 30 Tage</button>
+    </div>
+    <div class="stats" id="besNums"></div>
+    <p class="vread" id="besRead" aria-live="polite"></p>
+    <svg class="vplot" id="besPlot" tabindex="0" role="img"></svg>
+    <details class="vtab"><summary>Zahlen als Tabelle</summary><div id="besRows"></div></details>
+    <p class="fine">Jedes Gerät zählt höchstens einmal am Tag. Eine Säule zeigt also, wie viele Geräte da waren – wer am Handy und am Computer spielt, zählt doppelt. Gespeichert wird nur die Anzahl, sonst nichts.</p>
   </div>
 </div></div>
 
@@ -314,7 +352,11 @@ const blankStats=()=>({played:0,won:0,streak:0,best:0,dist:[0,0,0,0,0,0],last:nu
 let settings=load("settings",{hard:false,contrast:false,light:false});
 let mode=load("mode","daily"), len=load("len",5);
 if(len!==5&&len!==6) len=5;
-let game, busy=false, cur="";
+let game, busy=false, cur=[], pos=0, picked=false;
+/* Eingabe (#26): cur = Felder der aktuellen Zeile ("" = leer), pos = Feld für den nächsten Buchstaben;
+   picked = ein Feld wurde angetippt (dann ist es markiert). Ohne Antippen geht alles wie bisher von links nach rechts. */
+function clearCur(){ cur=Array(game?game.len:5).fill(""); pos=0; picked=false; }
+function nextFree(from){ for(let i=from;i<game.len;i++) if(!cur[i]) return i; for(let i=0;i<from&&i<game.len;i++) if(!cur[i]) return i; return game.len; }
 const gkey=(m,l)=>m+l;
 
 function newGame(m,l){
@@ -354,6 +396,13 @@ function buildKb(){
     kbEl.appendChild(row); });
 }
 function tiles(r){ return boardEl.children[r].children; }
+/* Feld in der aktuellen Zeile antippen → dort geht der nächste Buchstabe hin (#26) */
+boardEl.addEventListener("click",e=>{
+  const t=e.target.closest(".tile"); if(!t||busy||anyOpen()||!game||game.status!=="play") return;
+  const row=t.parentElement, r=[...boardEl.children].indexOf(row);
+  if(r!==game.guesses.length) return;
+  pos=[...row.children].indexOf(t); picked=true; drawCurrent();
+});
 function render(){
   buildBoard();
   game.guesses.forEach((w,r)=>{ const res=score(w,game.sol); [...w].forEach((L,i)=>{ const t=tiles(r)[i]; t.textContent=L; t.classList.add(res[i]); }); });
@@ -363,8 +412,10 @@ function render(){
 }
 function drawCurrent(){
   if(game.status!=="play") return;
-  const r=game.guesses.length, L=[...cur];
-  [...tiles(r)].forEach((t,i)=>{ t.textContent=L[i]||""; t.classList.toggle("filled",!!L[i]); });
+  const r=game.guesses.length;
+  if(cur.length!==game.len) clearCur();
+  [...boardEl.children].forEach((row,j)=>row.classList.toggle("now",j===r));
+  [...tiles(r)].forEach((t,i)=>{ t.textContent=cur[i]||""; t.classList.toggle("filled",!!cur[i]); t.classList.toggle("sel",picked&&i===pos); });
 }
 function paintKeys(){
   const rank={off:1,near:2,ok:3}, best={};
@@ -386,17 +437,21 @@ function shake(){ const row=boardEl.children[game.guesses.length]; row.classList
 function press(k){
   if(busy || anyOpen()) return;
   if(game.status!=="play"){ if(k==="ENTER") openStats(); return; }
-  if(k==="BACK"){ cur=[...cur].slice(0,-1).join(""); drawCurrent(); return; }
+  if(k==="BACK"){
+    if(pos<game.len && cur[pos]) cur[pos]="";
+    else if(pos>0){ pos--; cur[pos]=""; }
+    drawCurrent(); return; }
+  if(k==="LEFT"||k==="RIGHT"){ pos=Math.max(0,Math.min(game.len-1,pos+(k==="LEFT"?-1:1))); picked=true; drawCurrent(); return; }
   if(k==="ENTER"){ submit(); return; }
-  if([...cur].length<game.len){ cur+=k; drawCurrent(); }
+  if(pos<game.len){ cur[pos]=k; pos=nextFree(pos+1); if(pos>=game.len) picked=false; drawCurrent(); }
 }
 function submit(){
-  const w=cur;
-  if([...w].length<game.len){ shake(); toast("Zu wenige Buchstaben"); return; }
+  const w=cur.join("");
+  if(cur.some(x=>!x)){ shake(); toast("Zu wenige Buchstaben"); return; }
   if(!VALID[game.len].has(w)){ shake(); toast("Kein gültiges Wort"); return; }
   if(game.hard){ const prev=game.guesses.map(x=>({w:x,r:score(x,game.sol)})); const msg=hardCheck(w,prev); if(msg){ shake(); toast(msg); return; } }
   const r=game.guesses.length, res=score(w,game.sol);
-  game.guesses.push(w); cur="";
+  game.guesses.push(w); clearCur(); boardEl.children[r].classList.remove("now"); [...tiles(r)].forEach(t=>t.classList.remove("sel"));
   if(w===game.sol) game.status="won"; else if(game.guesses.length===6) game.status="lost";
   saveGame();
   busy=true;
@@ -431,7 +486,7 @@ function statsFor(k){
 }
 
 /* ---------- Dialoge ---------- */
-const DLGS=["dHelp","dStats","dSet","dFb"];
+const DLGS=["dHelp","dStats","dSet","dFb","dBes"];
 const anyOpen=()=>DLGS.some(id=>!$(id).hidden);
 function openDlg(id){ $(id).hidden=false; const b=$(id).querySelector("[data-close]"); b&&b.focus(); }
 function closeAll(){ DLGS.forEach(id=>$(id).hidden=true); clearInterval(cdTimer); }
@@ -444,8 +499,14 @@ function openStats(){
   const over=game.status!=="play";
   $("solLine").hidden=game.status!=="lost";
   if(game.status==="lost") $("solLine").innerHTML=`Gesucht war: <b>${game.sol}</b>`;
+  drawYesterday();
   if(game.mode==="daily"){ tick(); cdTimer=setInterval(tick,1000); }
   openDlg("dStats");
+}
+function drawYesterday(d=new Date()){ // #78: Lösungen der Tagesrätsel von gestern (nur Vergangenes, für beide Längen)
+  const y=dayIndex(d)-1;
+  $("yday").hidden=y<0;
+  $("yday").innerHTML=y<0?"":`Lösungen von gestern (Nr. ${y+1}): <span style="white-space:nowrap"><b>${dailyWord(y,5)}</b> · <b>${dailyWord(y,6)}</b></span>`;
 }
 function drawStats(){
   const s=statsFor(statView);
@@ -485,7 +546,7 @@ $("bShare").addEventListener("click",async()=>{
   if(navigator.share && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)){ try{ await navigator.share({text}); return; }catch(e){ if(e&&e.name==="AbortError") return; } }
   copyText(text,"Ergebnis kopiert");
 });
-$("bNew").addEventListener("click",()=>{ closeAll(); game=newGame("endless",game.len); save("endlessNo"+game.len,game.no); saveGame(); cur=""; render(); });
+$("bNew").addEventListener("click",()=>{ closeAll(); game=newGame("endless",game.len); save("endlessNo"+game.len,game.no); saveGame(); clearCur(); render(); });
 
 /* ---------- Übertragung per Code ---------- */
 const b64e=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
@@ -539,7 +600,7 @@ $("oContrast").addEventListener("change",e=>{ settings.contrast=e.target.checked
 $("oLight").addEventListener("change",e=>{ settings.light=e.target.checked; save("settings",settings); applyLook(); });
 
 /* ---------- Modus & Länge ---------- */
-function switchTo(m,l){ mode=m; len=l; save("mode",m); save("len",l); game=loadGame(m,l); cur=""; render(); if(game.status!=="play" && m==="endless") setTimeout(openStats,300); }
+function switchTo(m,l){ mode=m; len=l; save("mode",m); save("len",l); game=loadGame(m,l); clearCur(); render(); if(game.status!=="play" && m==="endless") setTimeout(openStats,300); }
 $("mDaily").addEventListener("click",()=>{ if(!busy&&game.mode!=="daily") switchTo("daily",len); });
 $("mEndless").addEventListener("click",()=>{ if(!busy&&game.mode!=="endless") switchTo("endless",len); });
 $("l5").addEventListener("click",()=>{ if(!busy&&game.len!==5) switchTo(mode,5); });
@@ -556,6 +617,7 @@ document.addEventListener("keydown",e=>{
   if(anyOpen()) return;
   if(e.key==="Enter"){ e.preventDefault(); press("ENTER"); return; }
   if(e.key==="Backspace"){ e.preventDefault(); press("BACK"); return; }
+  if(e.key==="ArrowLeft"||e.key==="ArrowRight"){ e.preventDefault(); press(e.key==="ArrowLeft"?"LEFT":"RIGHT"); return; }
   if(e.key==="ß"){ press("S"); press("S"); return; }
   if(/^[a-zäöü]$/i.test(e.key)){ press(e.key.toUpperCase()); }
 });
@@ -596,10 +658,14 @@ $("verLine").textContent=`Fassung ${VERSION}${FASSUNG==="live"?"":" · "+FASSUNG
 if(FASSUNG==="vorschau"){ $("vbanner").hidden=false; document.body.classList.add("vor"); }
 
 /* ---------- Besuchszähler (eigener Server, nur Anzahl) ---------- */
+const ZAEHLER=FASSUNG==="vorschau"?"../zaehler.php":"zaehler.php";
 const heimName=()=>HEIMAT?new URL(HEIMAT).hostname.replace(/^www\./,""):"";
 function fuss(zahlen){
   const el=$("visits"); el.textContent="";
-  if(zahlen){ const sp=document.createElement("span"); sp.innerHTML=zahlen; el.appendChild(sp); }
+  if(zahlen){
+    const b=document.createElement("button"); b.id="bBes"; b.textContent="Besuche"; b.title="Verlauf anzeigen"; b.addEventListener("click",openBes); el.appendChild(b);
+    const sp=document.createElement("span"); sp.innerHTML=" "+zahlen; el.appendChild(sp);
+  }
   if(HEIMAT){ if(zahlen) el.append(" · "); const a=document.createElement("a"); a.href=HEIMAT; a.target="_blank"; a.rel="noopener"; a.textContent=heimName(); el.appendChild(a); }
   el.hidden=!el.childNodes.length;
 }
@@ -611,7 +677,7 @@ function ueber(){
 async function visits(){
   fuss("");
   if(!AUF_SEITE()) return;
-  const url=FASSUNG==="vorschau"?"../zaehler.php":"zaehler.php", heute=new Date().toLocaleDateString("sv-SE");
+  const url=ZAEHLER, heute=new Date().toLocaleDateString("sv-SE");
   let zaehlen=false;
   if(FASSUNG==="live") zaehlen=load("besucht",null)!==heute;
   try{
@@ -619,9 +685,96 @@ async function visits(){
     if(!r.ok) return; const z=await r.json();
     if(zaehlen) save("besucht",heute);
     const f=n=>Number(n||0).toLocaleString("de-DE");
-    fuss(`Besuche heute <b>${f(z.heute)}</b> · letzte 7 Tage <b>${f(z.woche)}</b> · gesamt <b>${f(z.total)}</b>`);
+    fuss(`heute <b>${f(z.heute)}</b> · letzte 7 Tage <b>${f(z.woche)}</b> · gesamt <b>${f(z.total)}</b>`);
   }catch(e){}
 }
+
+/* ---------- Besuche im Zeitverlauf (#84) ---------- */
+const TAG=864e5, vonIso=s=>Date.parse(s+"T00:00:00Z"), zuIso=ms=>new Date(ms).toISOString().slice(0,10);
+const dat=(iso,o)=>new Date(vonIso(iso)).toLocaleDateString("de-DE",{timeZone:"UTC",...o});
+const zahl=(n,k=0)=>Number(n||0).toLocaleString("de-DE",{maximumFractionDigits:k});
+let bes=null, besZeit="alles", besR=[], besSel=-1;
+// Säulen: bis 92 Tage je Tag, bis zwei Jahre je Woche, danach je Monat (Durchschnitt pro Tag; der laufende Tag zählt erst, wenn er vorbei ist)
+function besReihe(tage,heute,zeit){
+  const h=vonIso(heute), erster=Object.keys(tage).sort()[0]||heute;
+  let a=Math.min(vonIso(erster),h); if(zeit==="30") a=Math.max(a,h-29*TAG);
+  const n=Math.round((h-a)/TAG)+1, art=n<=92?"tag":n<=731?"woche":"monat", R=[];
+  for(let t=a;t<=h;t+=TAG){
+    const iso=zuIso(t), v=Number(tage[iso]||0);
+    if(art==="tag"){ R.push({art,von:iso,bis:iso,wert:v,lauf:t===h}); continue; }
+    if(t===h) continue;
+    const key=art==="woche"?zuIso(t-((new Date(t).getUTCDay()+6)%7)*TAG):iso.slice(0,7), l=R[R.length-1];
+    if(l&&l.key===key){ l.sum+=v; l.n++; l.bis=iso; l.wert=l.sum/l.n; } else R.push({art,key,von:iso,bis:iso,sum:v,n:1,wert:v,lauf:false});
+  }
+  return R;
+}
+const besName=r=>r.art==="tag"?dat(r.von,{weekday:"short",day:"numeric",month:"numeric",year:"numeric"})
+  :r.art==="woche"?dat(r.von,{day:"numeric",month:"numeric"})+" – "+dat(r.bis,{day:"numeric",month:"numeric",year:"numeric"}):dat(r.von,{month:"long",year:"numeric"});
+function besLies(i){
+  besSel=i; const r=besR[i], el=$("besRead"); el.textContent="";
+  document.querySelectorAll("#besPlot .s").forEach(s=>s.classList.toggle("an",+s.dataset.i===i));
+  if(!r) return;
+  const b=document.createElement("b"); b.textContent=r.art==="tag"?zahl(r.wert)+(r.wert===1?" Besuch":" Besuche"):"Ø "+zahl(r.wert,1)+" Besuche pro Tag";
+  el.append(b," · "+besName(r)+(r.lauf?" (heute, läuft noch)":""));
+}
+function besZeichne(){
+  besR=besReihe(bes.tage,bes.heuteTag,besZeit);
+  document.querySelectorAll("#besTabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.z===besZeit));
+  const best=Math.max(0,...Object.values(bes.tage).map(Number));
+  $("besNums").innerHTML=[[bes.heute,"Heute"],[bes.woche,"Letzte 7 Tage"],[best,"Bester Tag"],[bes.total,"Gesamt"]].map(([v,l])=>`<div><b>${zahl(v)}</b><span>${l}</span></div>`).join("");
+  const W=Math.max(240,$("besBox").clientWidth), H=170, O=8, U=22, max=Math.max(1,...besR.map(r=>r.wert));
+  const p=10**Math.floor(Math.log10(max/3||1)), st=Math.max(1,[1,2,5,10].map(f=>f*p).find(s=>max/s<=4)||p*10), top=Math.ceil(max/st)*st;
+  const L=10+String(zahl(top)).length*7, bw=(W-L)/besR.length, y=v=>O+(H-O-U)*(1-v/top), dick=Math.min(24,Math.max(1,bw-(bw>4?2:.5)));
+  let s="";
+  for(let v=0;v<=top;v+=st) s+=`<line class="gl" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${zahl(v)}</text>`;
+  besR.forEach((r,i)=>{ if(!r.wert) return;
+    const x=L+i*bw+(bw-dick)/2, o=y(r.wert), u=y(0), k=Math.min(4,dick/2,u-o);
+    s+=`<path class="s${r.lauf?" lauf":""}" data-i="${i}" d="M${x} ${u}V${o+k}q0 ${-k} ${k} ${-k}H${x+dick-k}q${k} 0 ${k} ${k}V${u}z"/>`; });
+  let frei=-1e9; const n=besR.length, je=besZeit==="30"?7:0;
+  const marke=(i,txt)=>{ const w=txt.length*6.5, x=Math.max(L,Math.min(W-w,L+(i+.5)*bw-w/2)); if(x<frei+10) return; frei=x+w; s+=`<text x="${x}" y="${H-6}">${txt}</text>`; };
+  besR.forEach((r,i)=>{
+    if(je||n<=31){ if((n-1-i)%7===0) marke(i,dat(r.von,{day:"numeric",month:"numeric"})); return; }
+    const v=besR[i-1]; if(v&&v.von.slice(0,7)===r.von.slice(0,7)) return;
+    if(!v&&r.art==="tag"&&+r.von.slice(8)>15) return; // angebrochener erster Monat: kein Platz für einen eigenen Namen
+    marke(i,dat(r.von,{month:"short"})+(r.von.slice(5,7)==="01"||(!v&&r.art!=="tag")?" "+r.von.slice(2,4):""));
+  });
+  const svg=$("besPlot"); svg.setAttribute("viewBox",`0 0 ${W} ${H}`); svg.setAttribute("height",H); svg.innerHTML=s; svg.dataset.l=L; svg.dataset.w=W;
+  svg.setAttribute("aria-label",`Säulen: Besuche seit ${besR[0]?dat(besR[0].von,{}):"heute"}. Mit den Pfeiltasten durchgehen; alle Zahlen stehen in der Tabelle darunter.`);
+  besLies(besR.length-1);
+}
+// Tabelle: Jahr → Monat → Tag, Neuestes oben, je mit Summe; das aktuelle Jahr ist aufgeklappt, die Monate sind zu
+function besTabelle(){
+  const J=new Map(), h=vonIso(bes.heuteTag), erster=Object.keys(bes.tage).sort()[0]||bes.heuteTag;
+  for(let t=h;t>=vonIso(erster);t-=TAG){
+    const iso=zuIso(t), v=Number(bes.tage[iso]||0), j=iso.slice(0,4), m=iso.slice(0,7);
+    if(!J.has(j)) J.set(j,{sum:0,M:new Map()}); const y=J.get(j); y.sum+=v;
+    if(!y.M.has(m)) y.M.set(m,{sum:0,T:""}); const o=y.M.get(m); o.sum+=v;
+    o.T+=`<li>${dat(iso,{weekday:"short",day:"numeric",month:"numeric"})}${t===h?" (läuft noch)":""}<b>${zahl(v)}</b></li>`;
+  }
+  $("besRows").innerHTML=[...J].map(([j,y])=>`<details class="vjahr"${j===bes.heuteTag.slice(0,4)?" open":""}><summary><span>${j}</span>${zahl(y.sum)}</summary>`
+    +[...y.M].map(([m,o])=>`<details class="vmon"><summary><span>${dat(m+"-01",{month:"long"})}</span>${zahl(o.sum)}</summary><ul>${o.T}</ul></details>`).join("")+`</details>`).join("");
+}
+function besZeige(z){ bes=z; $("besMsg").textContent=z.hinweis||""; $("besBox").hidden=false; besZeichne(); besTabelle(); }
+async function openBes(){
+  $("besBox").hidden=true; $("besMsg").textContent="Einen Moment …"; besZeit="alles"; openDlg("dBes");
+  try{
+    if(!AUF_SEITE()) throw 0;
+    const r=await fetch(ZAEHLER+"?verlauf=1",{cache:"no-store"}); if(!r.ok) throw 0;
+    const z=await r.json();
+    if(!z.tage){ if(FASSUNG!=="vorschau") throw 0; Object.assign(z,besBeispiel()); }
+    besZeige(z);
+  }catch(e){ $("besMsg").textContent="Der Verlauf lässt sich gerade nicht laden. Versuch es später noch einmal."; }
+}
+function besBeispiel(){ // Vorschau vor der Freigabe: der Live-Zähler liefert den Verlauf noch nicht
+  const heuteTag=new Date().toLocaleDateString("sv-SE"), tage={}, h=vonIso(heuteTag);
+  for(let i=0;i<60;i++) tage[zuIso(h-i*TAG)]=6+Math.round(3*Math.sin(i/5)+2*Math.cos(i*1.7));
+  const w=Object.values(tage); return {tage,heuteTag,heute:w[0],woche:w.slice(0,7).reduce((a,b)=>a+b),total:w.reduce((a,b)=>a+b),hinweis:"Beispielzahlen – die echten kommen mit der Live-Fassung."};
+}
+$("besTabs").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b){ besZeit=b.dataset.z; besZeichne(); } });
+function besZeiger(e){ const s=$("besPlot"), q=s.getBoundingClientRect(), L=+s.dataset.l, W=+s.dataset.w, i=Math.floor(((e.clientX-q.left)/q.width*W-L)/(W-L)*besR.length); if(i>=0&&i<besR.length&&i!==besSel) besLies(i); }
+$("besPlot").addEventListener("pointermove",besZeiger); $("besPlot").addEventListener("pointerdown",besZeiger);
+$("besPlot").addEventListener("keydown",e=>{ const d={ArrowLeft:-1,ArrowRight:1}[e.key]; if(d){ e.preventDefault(); besLies(Math.max(0,Math.min(besR.length-1,besSel+d))); } });
+addEventListener("resize",()=>{ if(!$("dBes").hidden&&!$("besBox").hidden) besZeichne(); });
 
 /* ---------- Start ---------- */
 applyLook(); buildKb();

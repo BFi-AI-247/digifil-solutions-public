@@ -92,6 +92,25 @@ def main(datei: str, bilder: str | None) -> int:
         pg.wait_for_timeout(200)
         pruefe(pg.evaluate("game.guesses.length") == 1, "Spielstand bleibt beim Wechseln erhalten")
 
+        print("Feld antippen (#26)")
+        def taste(k):
+            pg.evaluate("k=>document.dispatchEvent(new KeyboardEvent('keydown',{key:k}))", k)
+        zeile = pg.locator(".board .row").nth(1)
+        zeile.locator(".tile").nth(2).click()
+        pruefe("sel" in (zeile.locator(".tile").nth(2).get_attribute("class") or ""), "angetipptes Feld ist markiert")
+        taste("a")
+        pruefe(pg.evaluate("cur.join('|')") == "||A||", "Buchstabe landet im angetippten Feld")
+        taste("Enter"); pg.wait_for_timeout(150)
+        pruefe(pg.evaluate("game.guesses.length") == 1 and "Zu wenige" in pg.inner_text("#toasts"), "mit Lücke wird nicht abgeschickt")
+        zeile.locator(".tile").nth(0).click()
+        for ch in "bcde":
+            taste(ch)
+        pruefe(pg.evaluate("cur.join('')") == "BCADE" and zeile.locator(".tile.sel").count() == 0,
+               "danach geht es mit dem nächsten freien Feld weiter (BCADE), Markierung weg")
+        taste("Backspace"); taste("ArrowLeft"); taste("Backspace")
+        pruefe(pg.evaluate("cur.join('|')") == "B|C|A||", "Löschen und Pfeiltasten")
+        pg.evaluate("clearCur(); drawCurrent()")
+
         print("Teilen")
         t = pg.evaluate("shareText()")
         adresse = os.environ.get("DW_ADRESSE", "").strip()
@@ -104,6 +123,13 @@ def main(datei: str, bilder: str | None) -> int:
         print("Statistik und Übertragung")
         pg.click("#bStats")
         pruefe(pg.is_visible("#dStats"), "Statistik öffnet")
+        gestern = pg.evaluate("[dayIndex(), dailyWord(dayIndex()-1,5), dailyWord(dayIndex()-1,6), dailyWord(dayIndex(),5), dailyWord(dayIndex(),6)]")
+        ytext = pg.inner_text("#yday") if pg.is_visible("#yday") else ""
+        pruefe(f"Nr. {gestern[0]}" in ytext and gestern[1] in ytext and gestern[2] in ytext
+               and gestern[3] not in ytext.replace(gestern[1], "") and gestern[4] not in ytext.replace(gestern[2], ""),
+               "Lösungen von gestern (5 und 6) stehen in der Statistik, nicht die von heute (#78)")
+        erster = pg.evaluate("drawYesterday(new Date(2026,9,25,12)); const h=$('yday').hidden; drawYesterday(); h")
+        pruefe(erster, "am ersten Tag (Nr. 1) keine Zeile „von gestern“")
         pg.click("#bExport")
         code = pg.input_value("#exportCode")
         pruefe(code.startswith("DIGIWORT-"), "Code wird erstellt")
@@ -120,6 +146,33 @@ def main(datei: str, bilder: str | None) -> int:
         pruefe(pg2.evaluate("game.guesses.length") == 1, "Code überträgt den Spielstand")
         pg2.close()
         pg.keyboard.press("Escape")
+
+        print("Besuche im Zeitverlauf (#84)")
+        pg.evaluate("fuss('heute <b>2</b>')")
+        pg.click("#bBes"); pg.wait_for_timeout(300)
+        pruefe(pg.is_visible("#dBes") and "nicht laden" in pg.inner_text("#besMsg"), "„Besuche“ unten öffnet den Verlauf; ohne Server ein klarer Hinweis")
+        probe = "(n,h)=>{const t={};for(let i=0;i<n;i++)t[zuIso(vonIso(h)-i*TAG)]=1+i%5;delete t[zuIso(vonIso(h)-3*TAG)];besZeit='alles';besZeige({tage:t,heuteTag:h,heute:1,woche:14,total:99});return besR.map(r=>[r.art,r.wert,r.lauf]);}"
+        for n, art, von, bis in ((61, "tag", 61, 61), (300, "woche", 43, 44), (900, "monat", 29, 31)):
+            rr = pg.evaluate(f"({probe})({n},'2027-03-30')")
+            pruefe(von <= len(rr) <= bis and all(x[0] == art for x in rr), f"{n} Tage: {len(rr)} Säulen je {art}")
+            pruefe(pg.evaluate("$('besPlot').getBoundingClientRect().right<=innerWidth&&$('dBes').querySelector('.dlg').scrollWidth<=$('dBes').querySelector('.dlg').clientWidth"), "  passt in die Breite")
+        rr = pg.evaluate(f"({probe})(61,'2027-03-30')")
+        pruefe(rr[-4][1] == 0 and rr[-1][2] and not rr[-2][2], "Tag ohne Besuch zählt als 0, heute ist als laufend markiert")
+        pg.focus("#besPlot"); pg.keyboard.press("ArrowLeft")
+        pruefe("2 Besuche" in pg.inner_text("#besRead") and "29.3.2027" in pg.inner_text("#besRead"), "Pfeiltasten zeigen den einzelnen Tag")
+        pg.click(".vtab > summary")
+        jahre = pg.evaluate("[...document.querySelectorAll('.vjahr')].map(d=>[d.querySelector('summary').textContent.slice(0,4),d.open,d.querySelectorAll('.vmon').length,d.querySelectorAll('.vmon[open]').length])")
+        pruefe(jahre == [["2027", True, 3, 0]], "Tabelle: aktuelles Jahr offen, Monate zu")
+        pg.click(".vmon >> nth=0"); pruefe(pg.locator(".vmon >> nth=0 >> li").count() == 30 and pg.is_visible(".vmon li"), "Monat antippen zeigt die Tage")
+        pg.evaluate(f"({probe})(120,'2027-03-30')")
+        jahre = pg.evaluate("[...document.querySelectorAll('.vjahr')].map(d=>[d.querySelector('summary').textContent.slice(0,4),d.open])")
+        pruefe(jahre == [["2027", True], ["2026", False]], "Tabelle: älteres Jahr zugeklappt darunter")
+        summe = pg.evaluate("[[...document.querySelectorAll('.vtab li b')].reduce((a,b)=>a+ +b.textContent,0),Object.values(bes.tage).reduce((a,b)=>a+b)]")
+        pruefe(summe[0] == summe[1], "Tabelle: Tage ergeben zusammen die Summe")
+        pg.click("#besTabs [data-z='30']")
+        pruefe(pg.evaluate("besR.length") == 30, "Letzte 30 Tage")
+        pg.keyboard.press("Escape"); pg.evaluate("fuss('')")
+        pruefe(not pg.is_visible("#dBes"), "Verlauf schließt")
 
         print("Rückmeldung")
         pg.click("#bFb")

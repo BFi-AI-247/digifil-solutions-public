@@ -51,16 +51,15 @@ const DK = (() => {
       .map(([n, c]) => `.chip[data-p="${n.replace(/"/g, '')}"],[data-farbe="${n.replace(/"/g, '')}"]{background:${c}!important;color:${hell(c) ? '#1d1a10' : '#fff'}!important}`).join('\n');
   }
   // Geber und Solo-Art je Spiel: erster Geber = linke Spalte, danach reihum.
-  // Beim Pflichtsolo (auf dem Zettel mit „S“) gibt derselbe Geber noch einmal, beim Lustsolo (ohne „S“) nicht.
+  // Beim Pflichtsolo gibt derselbe Geber noch einmal, beim Lustsolo nicht.
   function ablauf(a) {
     const so = a.sitzordnung; if (!so || !so.length || !(a.spiele || []).length) return null;
-    // Neuere Abende tragen das Kennzeichen vom Zettel („S“ = Pflichtsolo); sonst gilt das erste Solo eines Spielers als Pflicht.
-    const mitKennzeichen = a.spiele.some(sp => sp.solo && typeof sp.pflicht === 'boolean');
     let g = 0; const gehabt = new Set();
     return a.spiele.map(sp => {
       const r = { geber: so[g % so.length], art: null };
-      // je Spieler und Abend genau ein Pflichtsolo: ein weiteres (auch mit „S“) zählt als Lustsolo
-      const pflicht = sp.solo && !gehabt.has(sp.solo) && (mitKennzeichen ? sp.pflicht === true : true);
+      // Das erste Solo eines Spielers am Abend ist immer sein Pflichtsolo, mit oder ohne „S“; jedes weitere ist ein Lustsolo
+      // (Betreiber 22.12.2026: „Ja, das erste Solo ist immer das Pflichtsolo.“). Das Kennzeichen „pflicht“ im Abend zählt dafür nicht.
+      const pflicht = sp.solo && !gehabt.has(sp.solo);
       if (pflicht) { r.art = 'pflicht'; gehabt.add(sp.solo); }
       else { if (sp.solo) r.art = 'lust'; g++; }
       return r;

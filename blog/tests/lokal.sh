@@ -8,13 +8,15 @@ if python3 -c "import socket,sys; s=socket.socket(); sys.exit(0 if s.connect_ex(
   exit 1
 fi
 rm -rf "$W"; mkdir -p "$W"
-python3 "$H/tools/build.py" --startbestand "$H/tests/attrappe/startbestand" >/dev/null
+python3 "$H/tools/build.py" --startbestand "$H/tests/attrappe/startbestand" --entwuerfe "$H/tests/attrappe/redaktion/entwuerfe" >/dev/null
 cp -r "$H/dist/web" "$W/web"; cp -r "$H/dist/privat" "$W/privat"
 LIVE="${BLOG_LIVE:-1}"
-python3 - "$W/privat/zugang.php" "$LIVE" <<'P'
-import hashlib,sys
+# BLOG_WISSEN=<ordner relativ zu privat>: Einstellung wissen_export für den Wissens-Export (#81); ohne Angabe fehlt sie (Export aus)
+python3 - "$W/privat/zugang.php" "$LIVE" "${BLOG_WISSEN:-}" <<'P'
+import hashlib,re,sys
 h=hashlib.sha256(b"testschluessel").hexdigest()
-open(sys.argv[1],"w").write("<?php return ['mistral'=>'x','gh'=>'','zugaenge'=>['"+h+"'=>'Testautorin'],'einstellungen'=>['live'=>"+("true" if sys.argv[2]=="1" else "false")+",'name'=>'Testblog','untertitel'=>'Nur zum Testen.','autor'=>'Testautorin','stil'=>'a','fusszeile'=>[['text'=>'Impressum','url'=>'https://example.org/impressum']],'quellen_namen'=>['blogspot'=>'Altes Blog']]];")
+wissen=sys.argv[3] if re.fullmatch(r"[A-Za-z0-9_./-]+",sys.argv[3]) else ""
+open(sys.argv[1],"w").write("<?php return ['mistral'=>'x','gh'=>'','zugaenge'=>['"+h+"'=>'Testautorin'],'einstellungen'=>['live'=>"+("true" if sys.argv[2]=="1" else "false")+",'name'=>'Testblog','untertitel'=>'Nur zum Testen.','autor'=>'Testautorin','stil'=>'a','fusszeile'=>[['text'=>'Impressum','url'=>'https://example.org/impressum']],'quellen_namen'=>['blogspot'=>'Altes Blog']"+(",'wissen_export'=>'"+wissen+"'" if wissen else "")+"]];")
 P
 cd "$W/web"
 BLOG_PRIVAT="$W/privat" BLOG_KI_ATTRAPPE=1 BLOG_VORSCHAU="${BLOG_VORSCHAU:-0}" php -S 127.0.0.1:$PORT index.php >"$W/server.log" 2>&1 &
